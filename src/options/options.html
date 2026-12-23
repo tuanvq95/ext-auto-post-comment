@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>Facebook Group Assistant – Quyền tải ảnh</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; max-width: 560px; margin: 40px auto; padding: 0 16px; color: #1c1e21; }
+    button { padding: 8px 14px; margin-right: 8px; font: inherit; cursor: pointer; }
+    #status { font-weight: 700; }
+    .note { color: #65676b; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Quyền tải ảnh từ URL</h1>
+  <p>Để đính kèm ảnh có nguồn là <b>URL</b> vào bài đăng/bình luận, extension cần tải ảnh về máy bạn. Quyền này là tùy chọn; ảnh <b>tải lên từ máy</b> không cần quyền này.</p>
+  <p>Trạng thái: <span id="status">…</span></p>
+  <p><button id="grant">Cấp quyền</button><button id="revoke">Thu hồi quyền</button></p>
+  <p class="note">Extension chỉ tải các URL ảnh có trong template của bạn, không gửi dữ liệu đi đâu khác, và từ chối địa chỉ nội bộ (localhost, mạng LAN).</p>
+  <script src="options.js"></script>
+</body>
+</html>

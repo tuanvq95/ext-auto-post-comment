@@ -1,0 +1,8 @@
+{
+  "name": "facebook-group-assistant",
+  "version": "0.7.3",
+  "private": true,
+  "description": "Chrome extension hỗ trợ chuẩn bị nội dung đăng bài/comment trong Facebook Groups (semi-auto).",
+  "scripts": { "test": "node tests/run-all.js" },
+  "devDependencies": { "jsdom": "^31.0.1" }
+}

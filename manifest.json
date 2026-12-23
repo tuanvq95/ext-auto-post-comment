@@ -1,0 +1,72 @@
+{
+  "manifest_version": 3,
+  "name": "Facebook Group Assistant",
+  "version": "0.7.3",
+  "description": "Trợ lý chuẩn bị nội dung đăng bài/comment theo template trong Facebook Groups. Người dùng luôn là người xác nhận gửi.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "unlimitedStorage"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.js"
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "Bật/tắt Group Assistant",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.facebook.com/*",
+        "https://web.facebook.com/*"
+      ],
+      "js": [
+        "src/shared/constants.js",
+        "src/shared/storage.js",
+        "src/shared/templates.js",
+        "src/shared/history.js",
+        "src/content/dom.js",
+        "src/content/styles.js",
+        "src/content/filler.js",
+        "src/content/registry.js",
+        "src/content/context.js",
+        "src/content/targets.js",
+        "src/content/runner.js",
+        "src/content/walker.js",
+        "src/content/groups.js",
+        "src/content/multi.js",
+        "src/content/picker.js",
+        "src/content/preview.js",
+        "src/content/view-task.js",
+        "src/content/view-template-editor.js",
+        "src/content/view-selectors.js",
+        "src/content/backup.js",
+        "src/content/view-data.js",
+        "src/content/view-history.js",
+        "src/content/view-settings.js",
+        "src/content/sidebar.js",
+        "src/content/main.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
