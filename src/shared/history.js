@@ -13,11 +13,11 @@
       for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
       return (h >>> 0).toString(36) + "." + s.length;
     },
-    // Trùng = đã HOÀN TẤT cùng loại + cùng nội dung (POST: cùng nhóm; COMMENT: cùng bài viết).
+    // Trùng = đã HOÀN TẤT (hoặc extension đã tự bấm gửi) cùng loại + cùng nội dung (POST: cùng nhóm; COMMENT: cùng bài viết).
     async isDuplicate(q) {
       const l = await this.list();
       return l.some(
-        (e) => e.status === "COMPLETED" && e.type === q.type && e.hash === q.hash && (q.type === "POST" ? e.groupId === q.groupId : !!q.postKey && e.postKey === q.postKey)
+        (e) => (e.status === "COMPLETED" || e.submitted === true) && e.type === q.type && e.hash === q.hash && (q.type === "POST" ? e.groupId === q.groupId : !!q.postKey && e.postKey === q.postKey)
       );
     },
     async list() {

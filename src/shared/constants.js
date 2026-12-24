@@ -13,9 +13,19 @@
     SESSION: "fbga_session",
     MULTI: "fbga_multi",
     TASK: "fbga_task",
+    WALK: "fbga_walk",
   };
 
-  FBGA.MODES = { POST: "POST", COMMENT: "COMMENT" };
+  // Thời gian còn lại dạng m:ss hoặc h:mm:ss.
+  FBGA.formatLeft = (ms) => {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${h ? h + ":" + pad(m) : m}:${pad(total % 60)}`;
+  };
+
+  FBGA.MODES ={ POST: "POST", COMMENT: "COMMENT" };
 
   FBGA.TASK_STATUS = {
     PENDING: "PENDING",
@@ -37,7 +47,7 @@
     maxGroupsPerSession: 3,
     groupDelayMinSec: 120,
     groupDelayMaxSec: 300,
-    confirmBeforeSend: true,
+    autoSubmit: true, // tự bấm "Đăng"; tắt để quay về chế độ tự bấm tay
     duplicateDetection: true,
   };
 
