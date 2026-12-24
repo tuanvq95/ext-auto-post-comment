@@ -125,10 +125,10 @@
       h(
         "p",
         { class: "hint", style: "margin:0 0 8px" },
-        "Extension tự nhận diện nút và ô nhập trên Facebook. Nếu Facebook thay đổi khiến Extension không nhận diện được, hãy nhấn “Kiểm tra” rồi nhấn “Chọn lại” tại mục bị lỗi. Lưu ý: Cần mở hộp soạn nội dung hoặc mở ô bình luận của bài viết trước khi kiểm tra."
+        "Mở hộp soạn hoặc ô bình luận, bấm “Kiểm tra”. Mục lỗi thì bấm “Chọn lại”."
       ),
       R.isOutdated()
-        ? h("div", { class: "pv-warn", style: "margin-bottom:8px" }, "Extension có bản nhận diện mặc định mới hơn cấu hình của bạn. Bấm “Về mặc định” để dùng bản mới (sẽ mất phần bạn đã chọn lại).")
+        ? h("div", { class: "pv-warn", style: "margin-bottom:8px" }, "Có bản nhận diện mới. Bấm “Reset” để dùng (mất phần bạn đã chọn lại).")
         : null,
       h(
         "div",
@@ -141,12 +141,12 @@
         ? h(
           "div",
           {},
-          h("p", { class: "hint", style: "margin:0 0 4px" }, "Cuộn tới khu vực có các bài rồi bấm “Chẩn đoán”. Báo cáo chỉ gồm cấu trúc trang (nhãn ô có thể chứa tên tài khoản); đã tự sao chép, bạn dán gửi lại khi cần."),
+          h("p", { class: "hint", style: "margin:0 0 4px" }, "Báo cáo chỉ gồm cấu trúc trang (nhãn ô có thể chứa tên tài khoản)."),
           h("textarea", { class: "mono", rows: 8, readonly: true, value: ctx.state.diag })
         )
         : null,
       ctx.state.health && ctx.state.health.focused
-        ? h("p", { class: "hint", style: "margin:0 0 6px" }, "Extension đã tự động mở ô nhập bình luận để kiểm tra nút “Đăng bình luận”, vì nút này chỉ hiển thị sau khi bạn bấm vào ô bình luận.")
+        ? h("p", { class: "hint", style: "margin:0 0 6px" }, "Đã focus ô bình luận để kiểm tra nút gửi.")
         : null,
       ctx.state.health ? h("div", {}, rows) : h("div", { class: "empty" }, "Chưa kiểm tra. Bấm “Kiểm tra” để hiển thị."),
       h(

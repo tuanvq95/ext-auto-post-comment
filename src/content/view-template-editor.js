@@ -184,7 +184,7 @@
           { class: "chips" },
           FBGA.PLACEHOLDERS.map((p) => h("button", { class: "chip", title: p.hint, onClick: () => insertPlaceholder(p.key) }, "{{" + p.key + "}}"))
         ),
-        h("p", { class: "hint" }, "Bấm filed để chèn tại vị trí con trỏ."),
+        h("p", { class: "hint" }, "Bấm biến để chèn tại con trỏ."),
         h(
           "label",
           { class: "field", style: "margin-top:10px" },
@@ -215,7 +215,7 @@
             h("option", { value: "END" }, "Cuối bài (mặc định)"),
             h("option", { value: "START" }, "Đầu bài")
           ),
-          h("p", { class: "hint" }, "Muốn đặt link giữa bài? Bấm biến {{links}} hoặc {{link1}} ở phần dòng cần chèn.")
+          h("p", { class: "hint" }, "Muốn link giữa bài: chèn {{links}} hoặc {{link1}}.")
         ),
         h(
           "label",
@@ -235,7 +235,7 @@
         h(
           "p",
           { class: "hint" },
-          "Ảnh tải lên được nén về JPEG ≤1280px. Với ảnh URL, Facebook có thể chặn hiển thị preview."
+          "Ảnh tải lên nén JPEG ≤1280px. Ảnh URL có thể không xem trước được."
         )
       ),
       h("section", { class: "card" }, h("h2", {}, "Xem trước"), pvBox),
