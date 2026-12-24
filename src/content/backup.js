@@ -18,6 +18,7 @@
         id, time: str(e.time, 40), groupName: str(e.groupName, 120), groupId: str(e.groupId, 120),
         type: e.type === "COMMENT" ? "COMMENT" : "POST", templateId: str(e.templateId, 80), templateName: str(e.templateName, 80),
         postKey: str(e.postKey, 80), hash: str(e.hash, 40), status: e.status, summary: str(e.summary, 120),
+        submitted: e.submitted === true,
         error: e.error ? str(e.error, 300) : null,
         warnings: Array.isArray(e.warnings) ? e.warnings.slice(0, 5).map((w) => str(w, 200)) : [],
       });

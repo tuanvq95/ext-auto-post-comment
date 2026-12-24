@@ -24,12 +24,21 @@
     s.groupDelayMinSec = clampInt(s.groupDelayMinSec, 30, 3600, d.groupDelayMinSec);
     s.groupDelayMaxSec = clampInt(s.groupDelayMaxSec, 30, 7200, d.groupDelayMaxSec);
     if (s.groupDelayMaxSec < s.groupDelayMinSec) s.groupDelayMaxSec = s.groupDelayMinSec;
-    s.confirmBeforeSend = true; // semi-auto: luôn để người dùng tự bấm gửi
+    s.autoSubmit = s.autoSubmit !== false;
+    delete s.confirmBeforeSend; // cài đặt cũ, đã thay bằng autoSubmit
     s.duplicateDetection = Boolean(s.duplicateDetection);
     return s;
   }
 
   // Các ô nhập ở tab TASK (giá trị {{custom_text}}, nội dung chỉnh tạm, tên nhóm…) phải sống sót khi trang tải lại (chuyển nhóm).
+  // Danh sách đã quét: chỉ giữ các trường cần để hiển thị lại.
+  const cleanItems = (list, textKey, max) =>
+    (Array.isArray(list) ? list : [])
+      .filter((x) => x && typeof x.key === "string")
+      .slice(0, max)
+      .map((x) => ({ key: x.key.slice(0, 200), [textKey]: String(x[textKey] || "").slice(0, 120), done: !!x.done }));
+  const cleanKeys = (list) => (Array.isArray(list) ? list : []).filter((k) => typeof k === "string").slice(0, 500);
+
   function sanitizeTaskDraft(raw) {
     raw = raw && typeof raw === "object" ? raw : {};
     const overrides = {};
@@ -44,6 +53,12 @@
       groupNameManual: !!raw.groupNameManual,
       collectMax: clampInt(raw.collectMax, 5, 100, 30),
       overrides,
+      // Danh sách quét + ô đã tick: phải còn sau khi chuyển nhóm / tải lại trang.
+      groupItems: cleanItems(raw.groupItems, "name", 500),
+      groupSel: cleanKeys(raw.groupSel),
+      listItems: cleanItems(raw.listItems, "label", 100),
+      listSel: cleanKeys(raw.listSel),
+      listGroupId: String(raw.listGroupId || "").slice(0, 120),
     };
   }
 
