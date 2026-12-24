@@ -37,12 +37,15 @@
       this.state.settings = await S.getSettings();
       this.state.ui = await S.getUi();
       this.state.templates = await FBGA.templates.list();
-      Object.assign(this.state.task, await S.getTaskDraft()); // giữ lại giá trị đã nhập sau khi chuyển nhóm / tải lại trang
+      const draft = await S.getTaskDraft(); // giữ lại giá trị đã nhập, danh sách quét và ô tick sau khi chuyển nhóm / tải lại trang
+      Object.assign(this.state.task, draft, { groupSel: new Set(draft.groupSel), listSel: new Set(draft.listSel) });
       await FBGA.registry.load();
       this.state.context = FBGA.context.detect();
       this.state.run = FBGA.runner.run;
       await FBGA.multi.load();
       this.state.multi = FBGA.multi.state;
+      await FBGA.walker.load();
+      this.state.walk = FBGA.walker.state;
       this.mount();
       this.render();
       this.keepAlive();
@@ -59,12 +62,14 @@
       FBGA.multi.subscribe((multi, minor) => {
         this.state.multi = multi;
         this.renderFooter();
-        if (!minor && this.state.ui.activeTab === "TASK") this.renderBodyIfSafe();
+        if (minor) this.updateLive("multi", multi);
+        else if (this.state.ui.activeTab === "TASK") this.renderBodyIfSafe();
       });
       FBGA.walker.subscribe((walk, minor) => {
         this.state.walk = walk;
         this.renderFooter();
-        if (!minor && this.state.ui.activeTab === "TASK") this.renderBodyIfSafe();
+        if (minor) this.updateLive("walk", walk);
+        else if (this.state.ui.activeTab === "TASK") this.renderBodyIfSafe();
       });
       chrome.runtime.onMessage.addListener((msg) => {
         if (msg && msg.type === "FBGA_TOGGLE_SIDEBAR") this.toggle();
@@ -110,12 +115,23 @@
         deleteTemplate: (id) => this.deleteTemplate(id),
         duplicateTemplate: (id) => this.duplicateTemplate(id),
         toggleTemplate: (id, on) => this.toggleTemplate(id, on),
-        startRun: (o) => FBGA.runner.start(o),
-        startWalk: (o) => FBGA.walker.start({ ...o, settings: this.state.settings }),
-        startMulti: (o) => FBGA.multi.start({ ...o, settings: this.state.settings }),
+        startRun: (o) => FBGA.runner.start({ ...o, autoSubmit: this.state.settings.autoSubmit }),
+        // Chỉ giữ 1 phiên có thể "Tiếp tục": mở phiên mới thì bỏ phiên cũ của loại kia.
+        startWalk: async (o) => {
+          await FBGA.multi.reset();
+          return FBGA.walker.start({ ...o, settings: this.state.settings });
+        },
+        startMulti: async (o) => {
+          FBGA.walker.reset();
+          await this.flushTask(); // sắp chuyển trang: lưu ngay danh sách + ô tick
+          return FBGA.multi.start({ ...o, settings: this.state.settings });
+        },
         scanGroups: (composeFor) => this.scanGroups(composeFor),
         pauseWalk: () => (FBGA.multi.isActive() ? FBGA.multi.pause() : FBGA.walker.pause()),
-        resumeWalk: () => (FBGA.multi.state && FBGA.multi.state.status === "PAUSED" ? FBGA.multi.resume() : FBGA.walker.resume()),
+        resumeWalk: () => {
+          const multiFirst = !FBGA.walker.isActive() && (FBGA.multi.isActive() || FBGA.multi.canContinue());
+          return multiFirst ? FBGA.multi.resume() : FBGA.walker.resume();
+        },
         skipCurrent: () => (FBGA.multi.isActive() ? FBGA.multi.skipCurrent() : FBGA.walker.skipCurrent()),
         stopRun: () => (FBGA.multi.isActive() ? FBGA.multi.stop() : FBGA.walker.isActive() ? FBGA.walker.stop() : FBGA.runner.cancel()),
         resetRun: async () => {
@@ -143,10 +159,13 @@
 
     saveTask() {
       clearTimeout(this._taskTimer);
-      this._taskTimer = setTimeout(() => {
-        const t = this.state.task;
-        FBGA.storage.saveTaskDraft({ customText: t.customText, groupName: t.groupName, groupNameManual: t.groupNameManual, collectMax: t.collectMax, overrides: t.overrides });
-      }, 300);
+      this._taskTimer = setTimeout(() => this.flushTask(), 300);
+    }
+
+    flushTask() {
+      clearTimeout(this._taskTimer);
+      const t = this.state.task;
+      return FBGA.storage.saveTaskDraft({ ...t, groupSel: Array.from(t.groupSel), listSel: Array.from(t.listSel) });
     }
 
     async reloadHistory() {
@@ -262,6 +281,7 @@
       st.task.listItems = items;
       st.task.listSel = new Set();
       st.task.listGroupId = st.context.groupId;
+      this.saveTask();
       this.notify(items.length ? `Quét xong: ${items.length} bài` : "Không thấy bài nào có ô bình luận", items.length ? "ok" : "warn");
       this.renderBody();
     }
@@ -275,6 +295,7 @@
       }
       st.task.groupItems = items;
       st.task.groupSel = new Set();
+      this.saveTask();
       this.notify(items.length ? `Tìm thấy ${items.length} nhóm` : "Không thấy danh sách nhóm trên trang này", items.length ? "ok" : "warn");
       this.renderBody();
     }
@@ -304,6 +325,12 @@
         this.app.appendChild(box);
         setTimeout(() => box.remove(), 2200);
       }, 500);
+    }
+
+    // Đếm ngược: chỉ thay chữ trong thẻ, không vẽ lại cả trang (tránh mất focus / nuốt cú bấm).
+    updateLive(name, state) {
+      const el = this.body && this.body.querySelector(`[data-live="${name}"]`);
+      if (el && state) el.textContent = state.message || "";
     }
 
     renderBodyIfSafe() {

@@ -170,5 +170,6 @@ summary { cursor: pointer; font-weight: 600; font-size: 12px; color: var(--muted
 .hist-err { font-size: 12px; color: var(--danger); }
 .tag { padding: 1px 7px; border-radius: 999px; background: var(--surface); font-size: 11px; font-weight: 700; color: var(--muted); }
 .tab { font-size: 12px; }
+.card.flash { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-weak); }
 `;
 })(globalThis);
