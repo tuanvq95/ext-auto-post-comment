@@ -1,5 +1,5 @@
 // Tab TASK. POST: "Nhóm hiện tại" hoặc "Nhiều nhóm". COMMENT: "Danh sách đã chọn" hoặc "Tất cả từ trên xuống".
-// Mọi trường hợp: extension điền sẵn, BẠN tự bấm "Đăng".
+// Extension điền sẵn; việc bấm "Đăng" là tự động hoặc do bạn, theo cài đặt autoSubmit.
 (function (g) {
   const FBGA = g.FBGA;
   const { h, icon } = FBGA.dom;
@@ -8,7 +8,7 @@
     PENDING: "Đang chuẩn bị", READY_FOR_REVIEW: "Chờ bạn xác nhận", CONFIRMED: "Đã bấm gửi",
     COMPLETED: "Hoàn tất", FAILED: "Lỗi", CANCELLED: "Đã hủy / bỏ qua",
   };
-  const WALK_LABELS = { RUNNING: "Đang chạy", PAUSED: "Tạm dừng", WAITING: "Đang nghỉ giữa bài", DONE: "Hoàn tất", STOPPED: "Đã dừng", BLOCKED: "Bị chặn" };
+  const WALK_LABELS = { RUNNING: "Đang chạy", PAUSED: "Tạm dừng", WAITING: "Đang nghỉ", DONE: "Hoàn tất", STOPPED: "Đã dừng", BLOCKED: "Bị chặn" };
   const WALK_BADGE = { RUNNING: "PENDING", WAITING: "PENDING", PAUSED: "READY_FOR_REVIEW", DONE: "COMPLETED", STOPPED: "CANCELLED", BLOCKED: "FAILED" };
   const ITEM_MARK = { DONE: "✓", ACTIVE: "…", REVIEW: "⏳", SKIPPED: "–", FAILED: "✗", PENDING: "○" };
 
@@ -38,9 +38,9 @@
           run.errorKey ? h("button", { class: "btn small block", onClick: () => ctx.setUi({ activeTab: "SETTINGS" }) }, icon("sliders", 14), "Mở “Nhận diện giao diện Facebook”") : null
         )
         : null,
-      run.imagesAttached ? h("p", { class: "hint" }, `Đã đính kèm ${run.imagesAttached} ảnh — hãy kiểm tra ảnh đã tải xong trước khi đăng.`) : null,
+      run.imagesAttached ? h("p", { class: "hint" }, `Đã đính kèm ${run.imagesAttached} ảnh.`) : null,
       run.errorCode === "NOT_EMPTY" && !(FBGA.walker.isActive() || FBGA.multi.isActive())
-        ? h("p", { class: "hint" }, "Xóa nội dung trong ô rồi bấm Bắt đầu để thử lại.")
+        ? h("p", { class: "hint" }, "Xóa nội dung trong ô rồi bấm Bắt đầu lại.")
         : null,
       run.warnings && run.warnings.length ? h("ul", { class: "warn-list" }, run.warnings.map((w) => h("li", {}, w))) : null,
       run.needPermission ? h("button", { class: "btn small block", onClick: () => ctx.openOptions() }, "Mở trang cấp quyền tải ảnh URL") : null
@@ -55,8 +55,8 @@
       { class: "card" },
       h("h2", {}, walk.total ? "Chạy theo danh sách đã chọn" : "Chạy lần lượt từ trên xuống"),
       h("span", { class: "badge " + WALK_BADGE[walk.status] }, WALK_LABELS[walk.status]),
-      h("p", { class: "hint" }, `Đã bình luận ${walk.done}/${walk.limit} · bỏ qua ${walk.skipped} · lỗi ${walk.failed} · đã xét ${walk.scanned}${total}`),
-      h("p", { class: "hint", style: "margin-top:2px" }, walk.message || ""),
+      h("p", { class: "hint" }, `Phiên ${walk.round || 1} · Đã gửi ${walk.done}/${walk.limit} · bỏ qua ${walk.skipped} · lỗi ${walk.failed} · đã xét ${walk.scanned}${total}`),
+      h("p", { class: "hint", style: "margin-top:2px", "data-live": "walk" }, walk.message || ""),
       (walk.log || []).slice(-20).map((it) =>
         h(
           "div",
@@ -75,8 +75,8 @@
       { class: "card" },
       h("h2", {}, "Đăng nhiều nhóm"),
       h("span", { class: "badge " + WALK_BADGE[m.status] }, WALK_LABELS[m.status] || m.status),
-      m.items.length ? h("p", { class: "hint" }, `Đã đăng ${m.done}/${m.limit} · nhóm ${Math.min(m.index + 1, m.items.length)}/${m.items.length}`) : null,
-      h("p", { class: "hint", style: "margin-top:2px" }, m.message || ""),
+      m.items.length ? h("p", { class: "hint" }, `Phiên ${m.round || 1} · Đã gửi ${m.done}/${m.limit} · nhóm ${Math.min(m.index + 1, m.items.length)}/${m.items.length}`) : null,
+      h("p", { class: "hint", style: "margin-top:2px", "data-live": "multi" }, m.message || ""),
       m.items.map((it) =>
         h(
           "div",
@@ -109,12 +109,9 @@
       task.templateId = tplId;
       task.override = tplId && typeof task.overrides[tplId] === "string" ? task.overrides[tplId] : null; // nội dung chỉnh tạm đã lưu của template này
     }
-    if (task.listGroupId !== context.groupId) {
-      task.listItems = [];
-      task.listSel = new Set();
-      task.listGroupId = context.groupId;
-    }
-    const sel = task.listSel;
+    // Danh sách bài thuộc về 1 nhóm: sang nhóm khác thì ẩn (không xóa), quay lại vẫn còn.
+    const listHere = task.listGroupId === context.groupId;
+    const sel = listHere ? task.listSel : new Set();
     const gsel = task.groupSel;
     const effGroup = () => (task.groupNameManual ? task.groupName : context.groupName || "");
     const firstSel = () => task.groupItems.find((x) => gsel.has(x.key));
@@ -150,6 +147,7 @@
     );
 
     let updateStart = () => { }; // gán lại sau khi nút Bắt đầu được tạo; gọi mỗi khi tick/bỏ tick
+    const submitStep = settings.autoSubmit ? "tự bấm “Đăng”" : "chờ BẠN bấm “Đăng”";
 
     // ---- Scope ----
     const scopeItems = [];
@@ -192,7 +190,7 @@
       const updateCount = () => {
         countEl.textContent = String(gsel.size);
         updateStart();
-        overLimit.textContent = gsel.size > settings.maxGroupsPerSession ? `Mỗi phiên tối đa ${settings.maxGroupsPerSession} nhóm — phần còn lại làm ở phiên sau (nhóm đã đăng xong sẽ tự được bỏ qua).` : "";
+        overLimit.textContent = gsel.size > settings.maxGroupsPerSession ? `Tối đa ${settings.maxGroupsPerSession} nhóm/phiên. Nghỉ ${settings.sessionBreakMin} phút rồi tự chạy tiếp.` : "";
         refresh();
       };
       const row = (it, i) =>
@@ -204,6 +202,7 @@
             onChange: (e) => {
               if (e.target.checked) gsel.add(it.key);
               else gsel.delete(it.key);
+              ctx.saveTask();
               updateCount();
             },
           }),
@@ -213,7 +212,7 @@
         h(
           "p",
           { class: "hint", style: "margin:0 0 6px" },
-          `Quét danh sách nhóm ở trang chủ Facebook, chọn các nhóm cần đăng. Extension lần lượt mở từng nhóm, điền sẵn nội dung rồi chờ BẠN bấm “Đăng” ở từng nhóm. Nghỉ ${settings.groupDelayMinSec}~${settings.groupDelayMaxSec}s giữa các nhóm, tối đa ${settings.maxGroupsPerSession} nhóm/phiên.`
+          `Quét nhóm ở trang chủ rồi tick nhóm cần đăng. Mỗi nhóm: điền sẵn, ${submitStep}.`
         ),
         h("div", { class: "btn-row" }, h("button", { class: "btn small", disabled: active || !tpl, onClick: () => ctx.scanGroups(composeFor) }, icon("eye", 14), "Quét nhóm trên trang này")),
         items.length
@@ -221,14 +220,14 @@
             h(
               "div",
               { class: "btn-row" },
-              h("button", { class: "btn small", disabled: active, onClick: () => { gsel.clear(); items.filter((x) => !x.done).forEach((x) => gsel.add(x.key)); ctx.refresh(); } }, "Chọn hết (chưa đăng)"),
-              h("button", { class: "btn small", disabled: active, onClick: () => { gsel.clear(); ctx.refresh(); } }, "Bỏ chọn")
+              h("button", { class: "btn small", disabled: active, onClick: () => { gsel.clear(); items.filter((x) => !x.done).forEach((x) => gsel.add(x.key)); ctx.saveTask(); ctx.refresh(); } }, "Chọn hết (chưa đăng)"),
+              h("button", { class: "btn small", disabled: active, onClick: () => { gsel.clear(); ctx.saveTask(); ctx.refresh(); } }, "Bỏ chọn")
             ),
             h("p", { class: "hint", style: "margin:6px 0 0" }, "Đã chọn ", countEl, ` / ${items.length} nhóm`),
             overLimit,
             items.map(row),
           ]
-          : h("p", { class: "hint" }, "Chưa có template, vui lòng tạo một template trước khi quét nhóm.")
+          : h("p", { class: "hint" }, tpl ? "Chưa có danh sách. Mở trang chủ Facebook rồi bấm “Quét nhóm”." : "Tạo template trước khi quét nhóm.")
       );
       updateCount();
     }
@@ -238,19 +237,19 @@
         h(
           "p",
           { class: "hint" },
-          `Extension cuộn từ đầu trang xuống, lần lượt tới MỌI bài có ô bình luận, điền bình luận rồi chờ BẠN bấm “Đăng”. Nghỉ ${settings.minDelaySec}–${settings.maxDelaySec}s giữa các bài; tối đa ${settings.maxTasksPerSession} bình luận/phiên; tự bỏ qua bài đã bình luận bằng nội dung này.`
+          `Đi từ trên xuống qua MỌI bài có ô bình luận: điền sẵn, ${submitStep}.`
         )
       );
     }
 
     if (isList) {
-      const items = task.listItems;
+      const items = listHere ? task.listItems : [];
       const countEl = h("b", {}, String(sel.size));
       const overLimit = h("p", { class: "warn-list", style: "list-style:none;padding:0;margin:6px 0 0" });
       const updateCount = () => {
         countEl.textContent = String(sel.size);
         updateStart();
-        overLimit.textContent = sel.size > settings.maxTasksPerSession ? `Mỗi phiên tối đa ${settings.maxTasksPerSession} bình luận — phần còn lại làm ở phiên sau (bài đã xong sẽ tự được bỏ qua).` : "";
+        overLimit.textContent = sel.size > settings.maxTasksPerSession ? `Tối đa ${settings.maxTasksPerSession} bình luận/phiên. Nghỉ ${settings.sessionBreakMin} phút rồi tự chạy tiếp.` : "";
       };
       const row = (it, i) =>
         h(
@@ -261,6 +260,7 @@
             onChange: (e) => {
               if (e.target.checked) sel.add(it.key);
               else sel.delete(it.key);
+              ctx.saveTask();
               updateCount();
             },
           }),
@@ -271,7 +271,7 @@
         h(
           "p",
           { class: "hint" },
-          "Quét danh sách bài một lần, tick những bài cần bình luận. Extension chỉ đi tới các bài đã tick (theo thứ tự trên xuống), điền sẵn rồi chờ BẠN bấm “Đăng” ở từng bài."
+          `Quét rồi tick bài cần bình luận. Mỗi bài: điền sẵn, ${submitStep}.`
         ),
         h(
           "label",
@@ -292,14 +292,14 @@
           h("button", { class: "btn small", disabled: active || !tpl || !context.isGroup, onClick: () => ctx.collectPosts(compose) }, icon("eye", 14), "Quét danh sách bài"),
           collecting ? h("button", { class: "btn small danger", onClick: () => ctx.stopCollect() }, icon("stop", 14), "Dừng quét") : null
         ),
-        collecting ? h("p", { class: "hint" }, `Đang quét… ${collecting.count} bài. Extension tự cuộn trang để nạp thêm bài (chỉ đọc, không gửi gì).`) : null,
+        collecting ? h("p", { class: "hint" }, `Đang quét… ${collecting.count} bài (chỉ đọc).`) : null,
         items.length
           ? [
             h(
               "div",
               { class: "btn-row" },
-              h("button", { class: "btn small", disabled: active, onClick: () => { sel.clear(); items.filter((x) => !x.done).forEach((x) => sel.add(x.key)); ctx.refresh(); } }, "Chọn hết (chưa bình luận)"),
-              h("button", { class: "btn small", disabled: active, onClick: () => { sel.clear(); ctx.refresh(); } }, "Bỏ chọn")
+              h("button", { class: "btn small", disabled: active, onClick: () => { sel.clear(); items.filter((x) => !x.done).forEach((x) => sel.add(x.key)); ctx.saveTask(); ctx.refresh(); } }, "Chọn hết (chưa bình luận)"),
+              h("button", { class: "btn small", disabled: active, onClick: () => { sel.clear(); ctx.saveTask(); ctx.refresh(); } }, "Bỏ chọn")
             ),
             h("p", { class: "hint", style: "margin:6px 0 0" }, "Đã chọn ", countEl, ` / ${items.length} bài`),
             overLimit,
@@ -330,7 +330,7 @@
         { class: "card" },
         h("h2", {}, "Nội dung"),
         ta,
-        h("p", { class: "hint" }, "Chỉnh sửa ở đây chỉ áp dụng cho lần này, không đổi template. Biến: {{date}} {{datetime}} {{group_name}} {{custom_text}} {{links}} {{link1}}."),
+        h("p", { class: "hint" }, "Sửa tạm, không đổi template. Biến: {{date}} {{datetime}} {{group_name}} {{custom_text}} {{links}} {{link1}}."),
         h(
           "label",
           { class: "field", style: "margin:8px 0 0" },
@@ -364,6 +364,13 @@
 
     const previewCard = h("section", { class: "card" }, h("h2", {}, "Xem trước nội dung"), pvHost);
     refresh();
+    // Thẻ xem trước thường đã nằm trên màn hình, chỉ cuộn thì như không có gì xảy ra => nháy viền thêm.
+    const showPreview = () => {
+      refresh();
+      previewCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      previewCard.classList.add("flash");
+      setTimeout(() => previewCard.classList.remove("flash"), 1200);
+    };
 
     // ---- Controls ----
     const computeBlock = () => {
@@ -375,7 +382,9 @@
       if (isList && sel.size === 0) return "Hãy quét và tick ít nhất một bài.";
       return "";
     };
-    const DEFAULT_HINT = "Extension điền nội dung; bạn kiểm tra rồi tự bấm “Đăng” (hoặc Enter với bình luận). Tạm dừng/Tiếp tục dùng khi chạy nhiều bài hoặc nhiều nhóm.";
+    const DEFAULT_HINT = settings.autoSubmit
+      ? "Sẽ TỰ ĐĂNG ngay (tắt ở SETTINGS). Kiểm tra “Xem trước” rồi mới bấm Bắt đầu."
+      : "Điền sẵn; bạn kiểm tra rồi bấm “Đăng”.";
 
     const start = async () => {
       const composed = compose();
@@ -391,6 +400,7 @@
         return ctx.startWalk({
           template: tpl, getComposed: compose, groupName: effGroup(), groupId: context.groupId,
           only: isList ? new Set(sel) : undefined,
+          override: task.override, customText: task.customText, // lưu lại để "Tiếp tục" sau khi tải lại trang
         });
       }
       if (settings.duplicateDetection) {
@@ -409,7 +419,8 @@
     };
 
     const canPause = (walkActive && walk && walk.status !== "PAUSED") || (multiActive && multi && multi.status === "RUNNING");
-    const canResume = (walk && walk.status === "PAUSED") || (multi && multi.status === "PAUSED");
+    const canResume =
+      (walk && walk.status === "PAUSED") || (multi && multi.status === "PAUSED") || (!active && (FBGA.walker.canContinue() || FBGA.multi.canContinue()));
     const readyToSkip = (walkActive || multiActive) && run && run.status === "READY_FOR_REVIEW";
 
     return h(
@@ -427,7 +438,7 @@
         h(
           "div",
           { class: "controls" },
-          h("button", { class: "btn", onClick: () => previewCard.scrollIntoView({ behavior: "smooth", block: "nearest" }) }, icon("eye", 14), "Preview"),
+          h("button", { class: "btn", disabled: !tpl, onClick: showPreview }, icon("eye", 14), "Preview"),
           startBtn,
           h("button", { class: "btn", disabled: !canPause, onClick: () => ctx.pauseWalk() }, icon("pause", 14), "Tạm dừng"),
           h("button", { class: "btn", disabled: !canResume, onClick: () => ctx.resumeWalk() }, icon("play", 14), "Tiếp tục"),
@@ -447,7 +458,7 @@
         h(
           "div",
           { class: "hint", style: "margin:0" },
-          `Bình luận: nghỉ ${settings.minDelaySec}–${settings.maxDelaySec}s, tối đa ${settings.maxTasksPerSession}/phiên. Đăng nhiều nhóm: nghỉ ${settings.groupDelayMinSec}–${settings.groupDelayMaxSec}s, tối đa ${settings.maxGroupsPerSession} nhóm/phiên. Nghỉ giữa các phiên ${settings.sessionBreakMin} phút; cooldown ${settings.cooldownMin} phút khi Facebook cảnh báo.`
+          `Bình luận: nghỉ ${settings.minDelaySec}–${settings.maxDelaySec}s, tối đa ${settings.maxTasksPerSession}/phiên. Nhiều nhóm: nghỉ ${settings.groupDelayMinSec}–${settings.groupDelayMaxSec}s, tối đa ${settings.maxGroupsPerSession}/phiên. Giữa phiên ${settings.sessionBreakMin} phút; cooldown ${settings.cooldownMin} phút.`
         )
       )
     );
