@@ -1,4 +1,5 @@
-// Đăng bài lần lượt vào NHIỀU NHÓM (semi-auto): mở từng nhóm -> điền sẵn -> CHỜ BẠN bấm "Đăng" -> nghỉ -> nhóm kế.
+// Đăng bài lần lượt vào NHIỀU NHÓM: mở từng nhóm -> điền sẵn -> gửi (tự động hoặc chờ bạn bấm) -> nghỉ -> nhóm kế.
+// Đủ giới hạn phiên thì nghỉ giữa phiên rồi TỰ CHẠY TIẾP.
 // Trạng thái lưu trong chrome.storage để sống sót qua việc tải lại trang khi chuyển nhóm.
 (function (g) {
   const FBGA = g.FBGA;
@@ -58,6 +59,7 @@
       return this._myTab;
     },
 
+    // Đọc phiên đã lưu; phiên RUNNING bỏ quá 15 phút thì hủy để không tự chạy lại bất ngờ.
     async load() {
       const s = await FBGA.storage.get(K().MULTI, null);
       this.state = s && Array.isArray(s.items) ? s : null;
@@ -70,11 +72,12 @@
       return this.state;
     },
 
+    // Tạo phiên mới từ danh sách nhóm đã chọn, gắn với tab hiện tại.
     async start(opts) {
       if (this.isActive() || FBGA.runner.isActive() || FBGA.walker.isActive()) return;
       const settings = opts.settings;
       const gate = await FBGA.walker._gate(settings);
-      if (!gate.ok) {
+      if (!gate.ok && !gate.breakUntil) {
         this.state = { status: "BLOCKED", message: gate.message, items: [], index: 0, done: 0, limit: 0, phase: "IDLE" };
         this._emit();
         return;
@@ -85,7 +88,10 @@
         status: "RUNNING",
         message: "Bắt đầu…",
         items: opts.items.map((i) => ({ key: i.key, name: i.name, url: `${g.location.origin}/groups/${encodeURIComponent(i.key)}/`, state: "PENDING", note: "" })),
-        index: 0, done: 0, limit: settings.maxGroupsPerSession, hitLimit: false, phase: "IDLE",
+        index: 0, done: 0, limit: settings.maxGroupsPerSession, round: 1,
+        // Còn trong giờ nghỉ của phiên trước: chờ hết rồi tự chạy.
+        hitLimit: !!gate.breakUntil, phase: gate.breakUntil ? "BREAK" : "IDLE", nextAt: gate.breakUntil || 0,
+        breakStartedAt: gate.breakUntil ? gate.breakUntil - settings.sessionBreakMin * 60000 : 0,
         templateId: opts.template.id, override: opts.override == null ? null : opts.override, customText: opts.customText || "",
         delayMin: settings.groupDelayMinSec, delayMax: settings.groupDelayMaxSec, tabId: tab, startedAt: Date.now(), cooldownUntil: 0,
       };
@@ -103,6 +109,7 @@
       await this._continue();
     },
 
+    // Chạy _step; cờ _busy chặn hai vòng lặp chạy song song.
     async _continue() {
       if (this._busy) return;
       this._busy = true;
@@ -113,6 +120,7 @@
         await this._finish("STOPPED", "Dừng vì lỗi: " + (e.message || e));
       } finally {
         this._busy = false;
+        if (this.state && this.state.status === "STOPPED") this._emit(); // vẽ lại để nút "Tiếp tục" bật lên
       }
     },
 
@@ -125,22 +133,22 @@
       await this._save();
       const prev = await FBGA.storage.get(K().SESSION, {});
       await FBGA.storage.set(K().SESSION, {
-        endedAt: Date.now(),
+        endedAt: s.breakStartedAt || Date.now(), // dừng giữa lúc nghỉ thì không tính lại từ đầu
         hitLimit: !!s.hitLimit,
         cooldownUntil: s.cooldownUntil || (prev.cooldownUntil > Date.now() ? prev.cooldownUntil : 0),
       });
       this._emit();
     },
 
-    async _countdown(ms) {
+    // Đếm ngược tới mốc giờ thực `until`; lưu mỗi 30s để phiên không bị coi là hết hạn.
+    async _countdown(until, label) {
       const s = this.state;
-      let left = ms;
       let beat = Date.now();
-      while (left > 0 && this.state === s && s.status === "RUNNING") {
-        this._msg(`Nghỉ ${Math.ceil(left / 1000)}s trước nhóm tiếp theo…`, true);
-        const step = Math.min(1000, left);
-        await F().sleep(step);
-        left -= step;
+      let redraw = true;
+      while (Date.now() < until && this.state === s && s.status === "RUNNING") {
+        this._msg(label(until - Date.now()), !redraw);
+        redraw = false;
+        await F().sleep(Math.min(1000, Math.max(0, until - Date.now())));
         if (Date.now() - beat > 30000) {
           beat = Date.now();
           await this._save();
@@ -148,21 +156,38 @@
       }
     },
 
+    // Vòng lặp theo phase: IDLE -> NAVIGATING (tải trang, hàm thoát) -> ACTIVE (đăng) -> WAITING (nghỉ) | BREAK (nghỉ giữa phiên).
     async _step() {
       const s = this.state;
       while (this.state === s && s.status === "RUNNING") {
-        if (s.done >= s.limit) {
-          s.hitLimit = true;
-          const st = await FBGA.storage.getSettings();
-          return this._finish("DONE", `Đã đạt giới hạn ${s.limit} nhóm/phiên. Nghỉ ${st.sessionBreakMin} phút trước phiên sau.`);
+        if (s.index >= s.items.length) {
+          if (s.done >= s.limit) s.hitLimit = true;
+          return this._finish("DONE", "Đã xử lý hết danh sách nhóm.");
         }
-        if (s.index >= s.items.length) return this._finish("DONE", "Đã xử lý hết danh sách nhóm.");
+        // Đủ giới hạn mà còn nhóm: chuyển sang nghỉ giữa phiên.
+        if (s.done >= s.limit && s.phase !== "BREAK") {
+          const st = await FBGA.storage.getSettings();
+          s.phase = "BREAK";
+          s.hitLimit = true;
+          s.breakStartedAt = Date.now();
+          s.nextAt = s.breakStartedAt + st.sessionBreakMin * 60000;
+          const prev = await FBGA.storage.get(K().SESSION, {});
+          await FBGA.storage.set(K().SESSION, { ...prev, endedAt: s.breakStartedAt, hitLimit: true });
+          await this._save();
+          this._emit();
+        }
         const item = s.items[s.index];
-        if (s.phase === "WAITING") {
-          const left = s.nextAt - Date.now();
-          if (left > 0) {
-            await this._countdown(left);
-            if (this.state !== s || s.status !== "RUNNING") return;
+        if (s.phase === "BREAK" || s.phase === "WAITING") {
+          const isBreak = s.phase === "BREAK";
+          await this._countdown(s.nextAt, (left) =>
+            isBreak ? `Nghỉ giữa phiên, còn ${FBGA.formatLeft(left)} — sẽ tự chạy tiếp.` : `Nghỉ ${Math.ceil(left / 1000)}s trước nhóm tiếp theo…`
+          );
+          if (this.state !== s || s.status !== "RUNNING") return; // tạm dừng: giữ nguyên phase để chờ tiếp
+          if (isBreak) {
+            s.done = 0;
+            s.hitLimit = false;
+            s.breakStartedAt = 0;
+            s.round = (s.round || 1) + 1;
           }
           s.phase = "IDLE";
         }
@@ -190,7 +215,7 @@
         await this._save();
         this._emit();
 
-        const out = await this._runItem(item);
+        const out = await this._runItem(item, here.groupId);
         if (this.state !== s || !ACTIVE.includes(s.status)) return; // đã dừng/đặt lại trong lúc chờ
 
         if (out === "BLOCK") {
@@ -198,13 +223,21 @@
           s.cooldownUntil = Date.now() + st.cooldownMin * 60000;
           item.state = "FAILED";
           item.note = "Facebook hiển thị cảnh báo";
-          return this._finish("BLOCKED", `Facebook đang hiển thị cảnh báo/hạn chế. Đã dừng và đặt cooldown ${st.cooldownMin} phút — hãy xử lý trực tiếp trên Facebook.`);
+          return this._finish("BLOCKED", `Facebook cảnh báo/hạn chế. Đã dừng, cooldown ${st.cooldownMin} phút.`);
+        }
+        if (out === "LEFT") {
+          item.state = "ACTIVE";
+          s.status = "PAUSED";
+          s.message = `Bạn đã rời nhóm “${item.name}”. Bấm “Tiếp tục” để quay lại.`;
+          await this._save();
+          this._emit();
+          return;
         }
         if (out === "WAIT_CLEAR") {
           // Không báo lỗi, không bỏ nhóm: tạm dừng chờ bạn xóa nội dung cũ rồi bấm Tiếp tục (thử lại đúng nhóm này).
           item.state = "ACTIVE";
           s.status = "PAUSED";
-          s.message = `Nhóm “${item.name}”: ô soạn đang có nội dung (có thể là bản nháp cũ). Hãy xóa nội dung đó rồi bấm “Tiếp tục”.`;
+          s.message = `Nhóm “${item.name}”: ô soạn đang có chữ. Xóa rồi bấm “Tiếp tục”.`;
           await this._save();
           this._emit();
           return;
@@ -214,28 +247,36 @@
           return this._finish("STOPPED", "Dừng: " + (item.note || "lỗi không rõ"));
         }
         item.state = out === "DONE" ? "DONE" : out === "SKIPPED" ? "SKIPPED" : "FAILED";
-        if (out === "DONE") {
-          s.done++;
-          item.note = "";
-        }
+        if (out === "DONE") item.note = "";
+        // Đã bấm Đăng (dù chưa xác nhận được) vẫn tính vào giới hạn phiên.
+        if (out === "DONE" || item.submitted) s.done++;
         s.index++;
         if (s.index < s.items.length && s.done < s.limit) {
           s.phase = "WAITING";
-          s.nextAt = Date.now() + (out === "DONE" ? rand(s.delayMin, s.delayMax) : 5) * 1000;
+          s.nextAt = Date.now() + (out === "DONE" || item.submitted ? rand(s.delayMin, s.delayMax) : 5) * 1000;
         } else s.phase = "IDLE";
         await this._save();
         this._emit();
       }
     },
 
-    // -> 'DONE' | 'SKIPPED' | 'FAILED' (bỏ nhóm này, đi tiếp) | 'STOP' | 'BLOCK'
-    async _runItem(item) {
+    // -> 'DONE' | 'SKIPPED' | 'FAILED' (bỏ nhóm này, đi tiếp) | 'LEFT' (rời trang) | 'STOP' | 'BLOCK'
+    // groupId: nhóm trên URL lúc bắt đầu; khác đi nghĩa là người dùng đã bấm sang trang khác.
+    async _runItem(item, groupId) {
       const s = this.state;
+      // Trang tải lại sau khi đã tự bấm Đăng: không đăng lại.
+      if (item.submitted) {
+        item.note = "Đã bấm “Đăng” trước khi tải lại — cần kiểm tra";
+        return "SKIPPED";
+      }
       const settings = await FBGA.storage.getSettings();
       this._msg(`Nhóm “${item.name}”: đang chờ ô đăng bài…`);
-      const found = await F().waitFor(() => R().findFirst("post_dialog") || R().findFirst("post_trigger"), this.composerWaitMs);
+      // Bấm Dừng trong lúc chờ thì thoát ngay, không đợi hết hạn.
+      const found = await F().waitFor(() => this._stopped() || R().findFirst("post_dialog") || R().findFirst("post_trigger"), this.composerWaitMs);
       if (this._stopped()) return "STOP";
       if (R().findFirst("block_warning")) return "BLOCK";
+      const left = () => !!groupId && FBGA.context.detect().groupId !== groupId;
+      if (left()) return "LEFT";
       if (!found) {
         item.note = "Không thấy ô đăng bài (chưa là thành viên, cần duyệt hoặc đổi giao diện)";
         return "FAILED";
@@ -256,7 +297,15 @@
         return "SKIPPED";
       }
       this._msg(`Nhóm “${item.name}”: đang điền nội dung…`);
-      await FBGA.runner.start({ mode: "POST", template: tpl, composed, groupName: item.name, groupId: here.groupId });
+      await FBGA.runner.start({
+        mode: "POST", template: tpl, composed, groupName: item.name, groupId: here.groupId,
+        autoSubmit: settings.autoSubmit,
+        canSubmit: () => this.state === s && s.status === "RUNNING",
+        onSubmit: async (value) => {
+          item.submitted = value;
+          await this._save();
+        },
+      });
 
       let tick = 0;
       let beat = Date.now();
@@ -268,11 +317,12 @@
           lastStatus = rs;
           if (rs === "READY_FOR_REVIEW") {
             item.state = "REVIEW";
-            item.note = "Đang chờ bạn kiểm tra và bấm “Đăng”";
+            const reason = FBGA.runner.run.manualReason;
+            item.note = reason ? "Cần bạn xử lý: " + reason : "Đang chờ bạn kiểm tra và bấm “Đăng”";
             this._msg(`Nhóm “${item.name}”: đang chờ BẠN bấm “Đăng”…`);
           } else if (rs === "CONFIRMED") {
             item.note = "Đã bấm Đăng — chờ Facebook xử lý";
-            this._msg(`Nhóm “${item.name}”: bạn đã bấm Đăng, đang chờ Facebook xử lý…`);
+            this._msg(`Nhóm “${item.name}”: đã bấm Đăng, đang chờ Facebook xử lý…`);
           }
         }
         if (this._stopped()) {
@@ -292,6 +342,7 @@
       const run = FBGA.runner.run;
       if (!run) return "STOP";
       if (run.status === "COMPLETED") return "DONE";
+      if (!item.submitted && left()) return "LEFT";
       if (run.status === "CANCELLED") {
         item.note = run.step || "Đã bỏ qua";
         return "SKIPPED";
@@ -313,12 +364,19 @@
       const s = this.state;
       if (!s || s.status !== "RUNNING") return;
       s.status = "PAUSED";
-      s.message = "Đã tạm dừng. Nhóm đang chờ (nếu có) vẫn giữ nguyên — bấm Tiếp tục để đi tiếp.";
+      s.message = "Đã tạm dừng. Bấm Tiếp tục để đi tiếp.";
       await this._save();
       this._emit();
     },
+    // Phiên đã dừng (lỗi, bấm Dừng, quá hạn) mà còn nhóm: chạy tiếp được, khỏi quét/tick lại.
+    canContinue() {
+      const s = this.state;
+      return !!s && s.status === "STOPPED" && s.index < s.items.length && !this._busy;
+    },
+
     async resume() {
       const s = this.state;
+      if (this.canContinue()) return this._restart(s);
       if (!s || s.status !== "PAUSED") return;
       s.status = "RUNNING";
       s.message = "Tiếp tục…";
@@ -326,6 +384,37 @@
       this._emit();
       await this._continue();
     },
+    async _restart(s) {
+      if (FBGA.runner.isActive() || FBGA.walker.isActive()) return;
+      // Tab khác có thể đã chạy tiếp hoặc xóa phiên này: lấy trạng thái mới nhất, tránh 2 tab cùng đăng.
+      const saved = await FBGA.storage.get(K().MULTI, null);
+      if (!saved || saved.id !== s.id || saved.status !== "STOPPED") {
+        this.state = saved;
+        return this._emit();
+      }
+      const settings = await FBGA.storage.getSettings();
+      const gate = await FBGA.walker._gate(settings);
+      if (!gate.ok && !gate.breakUntil) {
+        s.message = gate.message;
+        return this._emit();
+      }
+      // Lượt trước đã đủ giới hạn và nghỉ xong: mở lượt mới.
+      if (gate.ok && s.done >= s.limit) {
+        s.done = 0;
+        s.round = (s.round || 1) + 1;
+      }
+      s.status = "RUNNING";
+      s.message = "Tiếp tục…";
+      s.hitLimit = !!gate.breakUntil;
+      s.phase = gate.breakUntil ? "BREAK" : "IDLE";
+      s.nextAt = gate.breakUntil || 0;
+      s.breakStartedAt = gate.breakUntil ? gate.breakUntil - settings.sessionBreakMin * 60000 : 0;
+      s.tabId = await this._tab();
+      await this._save();
+      this._emit();
+      await this._continue();
+    },
+
     async stop() {
       if (!this.isActive()) return;
       if (FBGA.runner.isActive()) FBGA.runner.cancel();
