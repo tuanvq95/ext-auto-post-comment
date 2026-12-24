@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Facebook Group Assistant",
   "version": "0.7.3",
-  "description": "Trợ lý chuẩn bị nội dung đăng bài/comment theo template trong Facebook Groups. Người dùng luôn là người xác nhận gửi.",
+  "description": "Tự động đăng bài/comment theo template trong Facebook Groups.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
