@@ -103,12 +103,7 @@
           ),
           numberField("Số nhóm tối đa mỗi phiên", "maxGroupsPerSession", 1, 20, "")
         ),
-        h(
-          "label",
-          { class: "switch", title: "Extension không bao giờ tự bấm Đăng" },
-          h("span", {}, "Xác nhận trước khi gửi (luôn bật)"),
-          h("input", { type: "checkbox", checked: true, disabled: true })
-        ),
+        toggle("Tự động bấm “Đăng”", "autoSubmit"),
         toggle("Kiểm tra nội dung trùng lặp", "duplicateDetection"),
       ),
       FBGA.views.selectors(ctx),
