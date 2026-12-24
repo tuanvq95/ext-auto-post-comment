@@ -100,7 +100,7 @@
       "section",
       { class: "card" },
       h("h2", {}, "Sao lưu & khôi phục"),
-      h("p", { class: "hint", style: "margin:0 0 8px" }, "Dữ liệu chỉ nằm trên máy bạn. Tệp sao lưu gồm template (kèm ảnh tải lên), cấu hình và (tùy chọn) lịch sử. Không chứa mật khẩu hay cookie Facebook."),
+      h("p", { class: "hint", style: "margin:0 0 8px" }, "Sao lưu template, cấu hình, lịch sử (tùy chọn). Không chứa mật khẩu/cookie."),
       h("label", { class: "switch" }, h("span", {}, "Kèm lịch sử tác vụ khi xuất"), withHistory),
       h(
         "div",
